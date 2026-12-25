@@ -119,14 +119,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for coding conventions and setup details.
 
 **One rule above all others:** anything that touches the ledger goes through `postJournalEntry()`. Balance validation, period locking and audit logging live there and nowhere else.
 
----
 
-## License
-
-MIT — free to use, modify, and distribute. See [LICENSE](LICENSE).
-
----
-
-## Author
-
-Built by [Harvey (HarvzReQu)](https://github.com/HarvzReQu) — Data Analyst / Sales Manager based in Ozamiz City, Philippines. Feedback and collaborators welcome.
