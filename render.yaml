@@ -1,0 +1,35 @@
+# Render blueprint for the ReQu API.
+# Deploy with: New → Blueprint → point at this repo.
+#
+# The database is NOT provisioned here — this project uses Neon, so DATABASE_URL
+# is set manually from the Neon pooled connection string. (To use Render's own
+# Postgres instead, add a `databases:` block and swap DATABASE_URL to
+# `fromDatabase`.)
+#
+# The frontend is NOT here either — it goes to Vercel (see docs/deployment.md).
+
+services:
+  - type: web
+    name: requ-api
+    runtime: node
+    plan: free
+    region: singapore # closest Render region to the Philippines
+    buildCommand: npm ci && npm run db:generate && npm run build -w @requ/api
+    # Migrations run at release, not at build, so a failed migration blocks the
+    # deploy instead of leaving a half-migrated database behind a live server.
+    preDeployCommand: npm run migrate:deploy
+    startCommand: node apps/api/dist/index.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # paste the Neon pooled connection string
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false # set to your Vercel URL after the frontend is deployed
+      - key: LOG_LEVEL
+        value: info
