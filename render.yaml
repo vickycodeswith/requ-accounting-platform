@@ -14,7 +14,7 @@ services:
     runtime: node
     plan: free
     region: singapore # closest Render region to the Philippines
-    buildCommand: npm ci && npm run db:generate && npm run build -w @requ/api
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run build -w @requ/api
     # Migrations run at release, not at build, so a failed migration blocks the
     # Run database migrations before starting the API.
     startCommand: npm run migrate:deploy && node apps/api/dist/index.js
