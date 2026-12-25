@@ -200,7 +200,7 @@ export async function register(params: RegisterParams) {
       },
     });
 
-    const branch = await tx.branch.create({
+    await tx.branch.create({
       data: {
         organizationId: organization.id,
         code: 'MAIN',
@@ -219,7 +219,7 @@ export async function register(params: RegisterParams) {
       },
     });
 
-    return { organization, user, branch };
+    return { organization, user };
   });
 
   const tokens = await issueTokens({
