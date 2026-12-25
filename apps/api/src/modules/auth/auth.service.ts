@@ -5,6 +5,7 @@ import { prisma } from '@requ/db';
 import { env } from '../../config/env.js';
 import { UnauthorizedError } from '../../lib/errors.js';
 import type { AccessTokenPayload } from '../../middleware/auth.js';
+import { ConflictError, BadRequestError } from '../../lib/errors.js';
 
 const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
 
@@ -122,4 +123,129 @@ export async function logout(token: string) {
     where: { tokenHash: hashToken(token), revokedAt: null },
     data: { revokedAt: new Date() },
   });
+}
+
+
+const COUNTRY_DEFAULTS = {
+  IN: { currency: 'INR', timezone: 'Asia/Kolkata' },
+  PH: { currency: 'PHP', timezone: 'Asia/Manila' },
+  US: { currency: 'USD', timezone: 'America/New_York' },
+  GB: { currency: 'GBP', timezone: 'Europe/London' },
+} as const;
+
+type RegisterParams = {
+  fullName: string;
+  businessName: string;
+  email: string;
+  password: string;
+  countryCode: keyof typeof COUNTRY_DEFAULTS;
+  userAgent?: string;
+  ipAddress?: string;
+};
+
+export async function register(params: RegisterParams) {
+  const email = params.email.trim().toLowerCase();
+  const fullName = params.fullName.trim();
+  const businessName = params.businessName.trim();
+  const country = COUNTRY_DEFAULTS[params.countryCode];
+
+  if (!country) {
+    throw new BadRequestError('Unsupported country');
+  }
+
+  const existingUser = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true },
+  });
+
+  if (existingUser) {
+    throw new ConflictError('An account with this email already exists');
+  }
+
+  const passwordHash = await bcrypt.hash(params.password, 12);
+
+  const slugBase =
+    businessName
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40) || 'business';
+
+  const slug = `${slugBase}-${crypto.randomBytes(4).toString('hex')}`;
+  const now = new Date();
+
+  const result = await prisma.$transaction(async (tx) => {
+    const organization = await tx.organization.create({
+      data: {
+        name: businessName,
+        slug,
+        countryCode: params.countryCode,
+        baseCurrency: country.currency,
+        timezone: country.timezone,
+        isVatRegistered: false,
+      },
+    });
+
+    const user = await tx.user.create({
+      data: {
+        email,
+        fullName,
+        passwordHash,
+      },
+    });
+
+    const branch = await tx.branch.create({
+      data: {
+        organizationId: organization.id,
+        code: 'MAIN',
+        name: `${businessName} Head Office`,
+        isHeadOffice: true,
+      },
+    });
+
+    await tx.membership.create({
+      data: {
+        organizationId: organization.id,
+        userId: user.id,
+        role: 'OWNER',
+        allBranches: true,
+        acceptedAt: now,
+      },
+    });
+
+    return { organization, user, branch };
+  });
+
+  const tokens = await issueTokens({
+    userId: result.user.id,
+    organizationId: result.organization.id,
+    role: 'OWNER',
+    userAgent: params.userAgent,
+    ipAddress: params.ipAddress,
+  });
+
+  return {
+    ...tokens,
+    user: {
+      id: result.user.id,
+      email: result.user.email,
+      fullName: result.user.fullName,
+    },
+    organization: {
+      id: result.organization.id,
+      name: result.organization.name,
+      slug: result.organization.slug,
+    },
+    role: 'OWNER' as const,
+    organizations: [
+      {
+        id: result.organization.id,
+        name: result.organization.name,
+        slug: result.organization.slug,
+        role: 'OWNER' as const,
+      },
+    ],
+  };
 }
